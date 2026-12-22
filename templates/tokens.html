@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+  <title>Tokens · TrapTrace</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"><script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='3' fill='%230b0f14'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial,sans-serif' font-size='42' font-weight='700' fill='%2338bdf8'%3ET%3C/text%3E%3C/svg%3E">
+</head>
+<body><div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">T</span><span class="brand-name">TRAP<span>TRACE</span></span></a>
+    <div class="workspace-label">NAVIGATION</div>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a class="nav-item" href="{{ url_for('dashboard') }}">Overview</a><a class="nav-item active" href="{{ url_for('tokens') }}">Tokens</a>
+      <a class="nav-item" href="{{ url_for('events') }}">Event timeline</a><a class="nav-item" href="{{ url_for('integrity') }}">Integrity</a><a class="nav-item" href="{{ url_for('settings') }}">Settings</a>
+    </nav><div class="sidebar-bottom"><span class="status-dot"></span> LOCAL INSTANCE</div>
+  </aside>
+  <main class="main-content">
+    <header class="topbar"><h1 class="topbar-title">Token management</h1><div class="topbar-right"><span class="topbar-status"><i class="status-dot"></i> AUTHENTICATED</span><form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button button-quiet" type="submit">Sign out</button></form></div></header>
+    {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="alert alert-{{ category }}" role="status">{{ message }}</div>{% endfor %}{% endwith %}
+    {% if error_message %}<div class="alert alert-error" role="alert">{{ error_message }}</div>{% endif %}
+    {% if created_token_url %}<section class="created-token-panel" aria-labelledby="token-created-title"><div class="created-token-heading"><span class="success-mark">OK</span><div><div class="eyebrow">TOKEN CREATED</div><h2 id="token-created-title">{{ created_token_name }}</h2></div></div><p class="muted">Copy the tracking URL now. Only its SHA-256 hash is stored.</p><div class="copy-row"><input id="created-token-url" type="text" readonly value="{{ created_token_url }}" aria-label="New tracking URL"><button class="button button-primary" type="button" data-copy-target="created-token-url">Copy URL</button></div><p class="privacy-note">The full secret URL is shown once. Keep it private and use it only in authorized test environments.</p></section>{% endif %}
+    <section class="token-create-panel data-panel">
+      <div class="section-heading section-heading-tight"><div><div class="eyebrow">CREATE</div><h2>New tracking token</h2></div><span class="mono muted">256-BIT RANDOM VALUE</span></div>
+      <form method="post" action="{{ url_for('tokens') }}" class="token-create-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="form-field"><label for="token-name">Token name</label><input id="token-name" name="name" type="text" maxlength="80" placeholder="e.g. Finance shared document" required></div><div class="form-field"><label for="token-type">Token type</label><select id="token-type" name="token_type" required><option value="document">Document</option><option value="url">URL</option><option value="email">Email</option><option value="other">Other</option></select></div><button class="button button-primary create-button" type="submit">Generate token</button></form>
+      <p class="privacy-note">Use tokens only in systems and environments you own or are authorized to monitor.</p>
+    </section>
+    <section class="token-list-section"><div class="section-heading"><h2>Tracking tokens <span class="count-pill">{{ tokens|length }}</span></h2></div>
+      <p class="privacy-note">DOCX builder creates a new child Document token for each file. It uses a remote transparent image beacon: document software may block external content, and no visit is guaranteed. Generate only for recipients and systems you are authorized to monitor.</p>
+      {% if tokens %}<div class="token-table-wrap"><table class="token-table"><thead><tr><th>TOKEN</th><th>TYPE</th><th>CREATED (UTC)</th><th>VISITS</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{% for token in tokens %}<tr><td><div class="token-name">{{ token.name }}</div><div class="token-sub mono">ID #{{ token.id }} · {{ token.token_prefix }}…</div></td><td><span class="type-pill">{{ token.token_type }}</span></td><td class="mono table-muted">{{ token.created_at }}</td><td class="mono">{{ token.event_count }}</td><td>{% if token.is_active %}<span class="state-pill state-active"><i></i> ACTIVE</span>{% else %}<span class="state-pill state-disabled"><i></i> DISABLED</span>{% endif %}</td><td><div class="token-row-actions"><form method="post" action="{{ url_for('toggle_token', token_id=token.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button button-small {% if token.is_active %}button-danger{% else %}button-secondary{% endif %}" type="submit">{% if token.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>{% if token.is_active %}<form method="post" action="{{ url_for('create_docx_decoy', token_id=token.id) }}" class="docx-action-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="docx_nonce" value="{{ docx_nonce }}"><label class="docx-authorize"><input type="checkbox" name="authorized_use" value="1" required><span>Authorized</span></label><button class="button button-small button-secondary" type="submit">Generate DOCX</button></form>{% endif %}</div></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state"><h3>No tokens yet</h3><p>Create a tracking token to begin recording visits.</p></div>{% endif %}
+    </section>
+    <footer class="app-footer"><span>TRAPTRACE · TOKEN MANAGEMENT</span><span>SQLITE WAL · ENABLED</span></footer>
+  </main>
+</div></body></html>

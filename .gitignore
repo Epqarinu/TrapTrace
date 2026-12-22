@@ -1,0 +1,53 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+instance/
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# TraceProof signing key copies (keep these outside the repository)
+report_hmac.key
+*.hmac-key
+
+# Telegram credentials are held only in .env
+*.telegram-token
+
+# v1.1 generated artifacts and local secrets
+*.key
+*.zip
+*.docx
+*.hmac
+*.pem
+*.p12
+*.pfx
+traptrace-*-evidence.json
+traptrace-*-checkpoint.json
+traptrace-*-evidence-bundle.zip
+
+# OpenTimestamps local proofs (keep generated receipts out of Git)
+*.ots
+*.ots.bak
+instance/opentimestamps/
+
+# Local build and diagnostic output
+build/
+dist/
+*.log
+*.tmp
+.mypy_cache/
+.ruff_cache/

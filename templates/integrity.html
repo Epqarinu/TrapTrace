@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Integrity · TrapTrace</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='3' fill='%230b0f14'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial,sans-serif' font-size='42' font-weight='700' fill='%2338bdf8'%3ET%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">T</span><span class="brand-name">TRAP<span>TRACE</span></span></a>
+    <div class="workspace-label">NAVIGATION</div>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a class="nav-item" href="{{ url_for('dashboard') }}">Overview</a>
+      <a class="nav-item" href="{{ url_for('tokens') }}">Tokens</a>
+      <a class="nav-item" href="{{ url_for('events') }}">Event timeline</a>
+      <a class="nav-item active" href="{{ url_for('integrity') }}">Integrity</a>
+      <a class="nav-item" href="{{ url_for('settings') }}">Settings</a>
+    </nav>
+    <div class="sidebar-bottom"><span class="status-dot"></span> LOCAL INSTANCE</div>
+  </aside>
+
+  <main class="main-content">
+    <header class="topbar">
+      <h1 class="topbar-title">Integrity</h1>
+      <div class="topbar-right">
+        <span class="topbar-status"><i class="status-dot"></i> TRACEPROOF</span>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="button button-quiet" type="submit">Sign out</button>
+        </form>
+      </div>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}<div class="alert alert-{{ category }}" role="status">{{ message }}</div>{% endfor %}
+    {% endwith %}
+
+    {% if signing_key_configured %}
+      <div class="alert alert-success" role="status">Evidence signing key configured. Signed report, checkpoint, and bundle exports are enabled.</div>
+    {% elif signing_key_error %}
+      <div class="alert alert-error" role="alert">{{ signing_key_error }} Check the configured signing key paths and PEM files in .env.</div>
+    {% else %}
+      <div class="alert alert-error" role="alert">Evidence signing is not configured. Generate Ed25519 PEM keys with `python keygen.py` or configure the legacy HMAC key.</div>
+    {% endif %}
+
+    <section class="section-heading integrity-section-heading">
+      <h2>Per-token chain status <span class="count-pill">{{ integrity_tokens|length }}</span></h2>
+      <span class="mono muted">SHA-256 · Ed25519 v2 · HMAC v1 legacy</span>
+    </section>
+
+    {% if integrity_tokens %}
+      <div class="integrity-list">
+      {% for token in integrity_tokens %}
+        <article class="integrity-card">
+          <div class="integrity-card-header">
+            <div>
+              <div class="integrity-token-label">TOKEN #{{ token.id }} · {{ token.token_type|upper }}</div>
+              <h3>{{ token.name }}</h3>
+            </div>
+            {% if not token.valid %}
+              <span class="state-pill state-disabled"><i></i> CHAIN INVALID</span>
+            {% elif token.legacy_unsealed_count > 0 %}
+              <span class="state-pill state-partial"><i></i> VALID · LEGACY UNSEALED</span>
+            {% else %}
+              <span class="state-pill state-active"><i></i> CHAIN VALID</span>
+            {% endif %}
+          </div>
+          <div class="integrity-stats">
+            <div><span>SEALED EVENTS</span><strong>{{ token.event_count }}</strong></div>
+            <div><span>LAST SEQUENCE</span><strong>{{ token.last_sequence }}</strong></div>
+            <div><span>LEGACY / UNSEALED</span><strong>{{ token.legacy_unsealed_count }}</strong></div>
+          </div>
+          <div class="integrity-hash"><span>CHAIN HEAD</span><code>{{ token.last_hash }}</code></div>
+          {% if token.errors %}<ul class="integrity-errors">{% for error in token.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+          <div class="integrity-actions">
+            {% if token.valid and signing_key_configured %}
+              <a class="button button-primary" href="{{ url_for('export_integrity_report', token_id=token.id) }}">Export signed report</a>
+              <a class="button button-secondary" href="{{ url_for('export_integrity_checkpoint', token_id=token.id) }}">Download checkpoint</a>
+              <a class="button button-secondary" href="{{ url_for('export_evidence_bundle', token_id=token.id) }}">Evidence Bundle ZIP</a>
+              <form method="post" action="{{ url_for('anchor_checkpoint_telegram', token_id=token.id) }}" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="button button-quiet" type="submit" {% if not telegram_configured %}disabled{% endif %}>Anchor checkpoint in Telegram</button>
+              </form>
+              {% if ed25519_configured %}
+                <form method="post" action="{{ url_for('stamp_integrity_checkpoint_ots', token_id=token.id) }}" class="inline-action-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button class="button button-secondary" type="submit" {% if not ots_cli_ready or token.last_sequence < 1 %}disabled{% endif %}>Timestamp checkpoint (OpenTimestamps)</button>
+                </form>
+              {% endif %}
+            {% else %}
+              <span class="button button-quiet integrity-disabled">Exports unavailable</span>
+            {% endif %}
+            <a class="button button-quiet" href="{{ url_for('events', token_id=token.id) }}">View events</a>
+          </div>
+          {% if not telegram_configured %}<p class="small-text muted">Telegram anchoring requires configured bot credentials in .env.</p>{% endif %}
+          {% if not ed25519_configured %}<p class="small-text muted">OpenTimestamps anchoring is available for Ed25519-signed v2 checkpoints only.</p>{% elif not ots_cli_ready %}<p class="small-text muted">{{ ots_cli_error }}</p>{% endif %}
+          {% if token.ots_anchors %}
+            <div class="ots-anchor-list">
+              <div class="ots-anchor-heading">OPEN TIMESTAMPS ANCHORS</div>
+              {% for anchor in token.ots_anchors %}
+                <div class="ots-anchor-row">
+                  <div class="ots-anchor-meta">
+                    <strong>Anchor #{{ anchor.id }} · Sequence {{ anchor.checkpoint_sequence }}</strong>
+                    {% if anchor.status == 'BITCOIN_ATTESTATION_PRESENT' %}
+                      <span class="state-pill state-active"><i></i> BLOCK HEADER ATTESTATION PRESENT</span>
+                    {% elif anchor.status == 'PENDING' %}
+                      <span class="state-pill state-partial"><i></i> PENDING</span>
+                    {% else %}
+                      <span class="state-pill state-disabled"><i></i> {{ anchor.status }}</span>
+                    {% endif %}
+                    <code>{{ anchor.checkpoint_sha256 }}</code>
+                    <span class="small-text muted">{{ anchor.created_at }} UTC</span>
+                  </div>
+                  <div class="ots-anchor-actions">
+                    <a class="button button-quiet" href="{{ url_for('download_integrity_ots_proof', token_id=token.id, anchor_id=anchor.id) }}">Download .ots</a>
+                    <a class="button button-quiet" href="{{ url_for('download_integrity_ots_checkpoint', token_id=token.id, anchor_id=anchor.id) }}">Download target</a>
+                    {% if anchor.status == 'PENDING' %}
+                      <form method="post" action="{{ url_for('upgrade_integrity_ots_anchor', token_id=token.id, anchor_id=anchor.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="button button-secondary" type="submit" {% if not ots_cli_ready %}disabled{% endif %}>Upgrade proof</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                  {% if anchor.detail %}<details class="ots-anchor-detail"><summary>Calendar / upgrade details</summary><pre>{{ anchor.detail }}</pre></details>{% endif %}
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </article>
+      {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state"><h3>No tokens to verify</h3><p>Create a token and open its tracking link. New events will be sealed into a TraceProof chain.</p><a class="button button-secondary empty-action" href="{{ url_for('tokens') }}">Manage tokens</a></div>
+    {% endif %}
+
+    <section class="integrity-guide data-panel">
+      <h3>Offline verification</h3>
+      <p class="muted">New Evidence Report v2 exports use Ed25519: verification requires the trusted public PEM, while the private key stays on the server. Legacy v1 reports still require their original HMAC shared secret.</p>
+      <pre><code>python verify.py report-v2.json --public-key ed25519-public.pem
+python verify.py report-v2.json --public-key ed25519-public.pem --checkpoint checkpoint.json
+python verify.py legacy-v1.json --key-file report_hmac.key</code></pre>
+    </section>
+    <section class="integrity-guide data-panel ots-guide">
+      <h3>OpenTimestamps · Bitcoin timestamping</h3>
+      <p class="muted">TrapTrace timestamps the exact signed checkpoint snapshot, not visitor data or the full report. Calendar submission normally returns a PENDING proof first. Use Upgrade later to request the Bitcoin attestation path.</p>
+      <pre><code>ots info ots-checkpoint.json.ots
+ots upgrade ots-checkpoint.json.ots
+ots verify ots-checkpoint.json.ots</code></pre>
+      <p class="small-text muted">A completed Bitcoin block-header attestation inside an .ots proof is not by itself a full local Bitcoin verification. For independent block-header verification, use OpenTimestamps with a trusted Bitcoin Core node. Calendar servers can observe request timing and connection metadata; do not timestamp highly sensitive data without reviewing the privacy implications.</p>
+    </section>
+    <p class="timeline-disclaimer">A separately stored checkpoint is needed to detect rollback or full-chain rewriting after the checkpoint. OpenTimestamps provides an external time commitment, not proof of event truth, visitor identity, or the time of the underlying visit.</p>
+    <footer class="app-footer"><span>TRAPTRACE · TRACEPROOF</span><span>CHAIN VERIFICATION</span></footer>
+  </main>
+</div>
+</body>
+</html>

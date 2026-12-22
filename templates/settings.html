@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Settings · TrapTrace</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='3' fill='%230b0f14'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial,sans-serif' font-size='42' font-weight='700' fill='%2338bdf8'%3ET%3C/text%3E%3C/svg%3E">
+</head>
+<body><div class="app-shell">
+  <aside class="sidebar"><a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">T</span><span class="brand-name">TRAP<span>TRACE</span></span></a><div class="workspace-label">NAVIGATION</div><nav class="main-nav" aria-label="Main navigation"><a class="nav-item" href="{{ url_for('dashboard') }}">Overview</a><a class="nav-item" href="{{ url_for('tokens') }}">Tokens</a><a class="nav-item" href="{{ url_for('events') }}">Event timeline</a><a class="nav-item" href="{{ url_for('integrity') }}">Integrity</a><a class="nav-item active" href="{{ url_for('settings') }}">Settings</a></nav><div class="sidebar-bottom"><span class="status-dot"></span> LOCAL INSTANCE</div></aside>
+  <main class="main-content">
+    <header class="topbar"><h1 class="topbar-title">Settings</h1><div class="topbar-right"><span class="topbar-status"><i class="status-dot"></i> ADMIN CONFIG</span><form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button button-quiet" type="submit">Sign out</button></form></div></header>
+    {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="alert alert-{{ category }}" role="status">{{ message }}</div>{% endfor %}{% endwith %}
+    <section class="data-panel settings-panel">
+      <div class="panel-heading"><h2>Telegram notifications</h2><span class="state-pill {% if settings_data.telegram_configured %}state-active{% else %}state-disabled{% endif %}"><i></i>{% if settings_data.telegram_configured %}CREDENTIALS CONFIGURED{% else %}CREDENTIALS MISSING{% endif %}</span></div>
+      <p class="muted settings-description">Telegram credentials are read from the local environment file. The bot token and chat ID are never displayed in this interface or stored in SQLite. NoiseLens only suppresses alerts for Preview Bot requests whose socket peer IP matches a provider-specific trusted CIDR; claimed preview User-Agents without a matching range remain unverified and are not silently suppressed.</p>
+      <div class="credential-status"><div><span>BOT TOKEN</span><strong>{% if settings_data.bot_token_configured %}SET IN ENVIRONMENT{% else %}NOT CONFIGURED{% endif %}</strong></div><div><span>CHAT ID</span><strong>{% if settings_data.chat_id_configured %}SET IN ENVIRONMENT{% else %}NOT CONFIGURED{% endif %}</strong></div></div>
+      {% if not settings_data.telegram_configured %}<div class="alert alert-warning">Add TRAPTRACE_TELEGRAM_BOT_TOKEN and TRAPTRACE_TELEGRAM_CHAT_ID to your existing .env file, then restart TrapTrace. Do not paste either secret into GitHub or this page.</div>{% endif %}
+      {% if settings_data.telegram_configured %}
+      <form method="post" action="{{ url_for('test_telegram_notification') }}" class="settings-test-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button button-secondary" type="submit">Send test notification</button>
+        <span class="muted small-text">Sends one test message to the configured chat.</span>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('settings') }}" class="settings-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="setting-option"><input type="checkbox" name="telegram_enabled" value="1" {% if settings_data.telegram_enabled %}checked{% endif %}><span><strong>Enable Telegram alerts</strong><small>Send a notification after a new event is committed to SQLite. Delivery failure does not undo the event.</small></span></label>
+        <label class="setting-option"><input type="checkbox" name="ignore_preview_bots" value="1" {% if settings_data.ignore_preview_bots %}checked{% endif %}><span><strong>Suppress source-verified preview alerts</strong><small>Only Preview Bot events whose peer IP matches the configured provider CIDR are suppressed. Claimed Preview Bot (Unverified) events remain visible and alertable.</small></span></label>
+        <div class="settings-actions"><button class="button button-primary" type="submit">Save settings</button><span class="muted small-text">Changes apply to new tracking events.</span></div>
+      </form>
+    </section>
+
+    <section class="data-panel settings-panel fire-drill-panel">
+      <div class="panel-heading"><h2>Fire Drill</h2><span class="mono muted">SYNTHETIC EVENT</span></div>
+      <p class="muted settings-description">Create one clearly marked synthetic event using the same SQLite transaction, TraceProof chain, and Telegram outbox as a real visit. This requires Telegram alerts to be enabled and credentials to be configured.</p>
+      {% if fire_drill_tokens %}
+      <form method="post" action="{{ url_for('settings_fire_drill') }}" class="fire-drill-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-field"><label for="fire-drill-token">Target token</label>
+          <select id="fire-drill-token" name="token_id" required>
+            {% for token in fire_drill_tokens %}<option value="{{ token.id }}">#{{ token.id }} · {{ token.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="button button-secondary" type="submit" {% if not settings_data.telegram_enabled or not settings_data.telegram_configured %}disabled{% endif %}>Run Fire Drill</button>
+      </form>
+      {% else %}<p class="muted small-text">Create and activate a token before running the Fire Drill.</p>{% endif %}
+      <p class="small-text muted">The generated event is labelled as synthetic in the Event Timeline and Telegram message. It is not a real visitor event.</p>
+    </section>
+
+    <section class="data-panel settings-panel">
+      <div class="panel-heading"><h2>Notification delivery queue</h2><span class="mono muted">DURABLE OUTBOX</span></div>
+      <div class="outbox-stats">
+        <div><span>SENT</span><strong>{{ settings_data.outbox.sent }}</strong></div>
+        <div><span>FAILED</span><strong>{{ settings_data.outbox.failed }}</strong></div>
+        <div><span>PENDING</span><strong>{{ settings_data.outbox.pending }}</strong></div>
+        <div><span>SUPPRESSED</span><strong>{{ settings_data.outbox.suppressed }}</strong></div>
+      </div>
+      <p class="muted settings-description">Failed messages remain in SQLite and can be retried manually. At most 25 items are retried per action. Retry uses the current credentials.</p>
+      <form method="post" action="{{ url_for('retry_telegram_notifications') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button button-secondary" type="submit" {% if not settings_data.telegram_configured %}disabled{% endif %}>Retry pending / failed (max 25)</button></form>
+      <div class="token-table-wrap notification-table-wrap"><table class="token-table"><thead><tr><th>CREATED (UTC)</th><th>TOKEN</th><th>CLASS</th><th>STATUS</th><th>ATTEMPTS</th><th>DETAIL</th></tr></thead><tbody>
+        {% for item in settings_data.recent_notifications %}<tr><td class="mono table-muted">{{ item.created_at }}</td><td>{{ item.token_name }} <span class="table-muted">#{{ item.event_id }}</span></td><td>{{ item.noise_classification }}</td><td><span class="outbox-status outbox-{{ item.status }}">{{ item.status|upper }}</span></td><td class="mono">{{ item.attempts }}</td><td class="table-muted">{{ item.last_error or item.sent_at or '—' }}</td></tr>{% else %}<tr><td colspan="6" class="empty-table-cell">No notification records yet. Tracking events will appear here.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+    <section class="data-panel settings-panel"><h2>Operational notes</h2><ul class="settings-notes"><li>Telegram is optional; the tracking service works when alerts are disabled or Telegram is unavailable.</li><li>Message delivery is best-effort and uses a short network timeout. A failed message does not delete or roll back the event.</li><li>Preview Bot events remain recorded even when their notifications are suppressed.</li><li>The application does not provide a DDoS protection layer. Do not expose a local instance directly to the public internet without a secured deployment setup.</li></ul></section>
+    <footer class="app-footer"><span>TRAPTRACE · SETTINGS</span><span>SECRETS: ENVIRONMENT ONLY</span></footer>
+  </main>
+</div></body></html>

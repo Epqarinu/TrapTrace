@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% if page == 'login' %}Admin Login{% else %}Overview{% endif %} · TrapTrace</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='3' fill='%230b0f14'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial,sans-serif' font-size='42' font-weight='700' fill='%2338bdf8'%3ET%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+  {% if page == 'login' %}
+  <main class="auth-shell">
+    <section class="auth-card" aria-labelledby="login-title">
+      <a class="brand brand-centered" href="{{ url_for('login') }}"><span class="brand-mark">T</span><span class="brand-name">TRAP<span>TRACE</span></span></a>
+      <div class="eyebrow">ADMIN ACCESS</div>
+      <h1 id="login-title">Sign in</h1>
+      <p class="muted auth-description">Authenticate to open the local control interface.</p>
+      {% if error_message %}<div class="alert alert-error" role="alert">{{ error_message }}</div>{% endif %}
+      {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="alert alert-{{ category }}" role="status">{{ message }}</div>{% endfor %}{% endwith %}
+      <form method="post" action="{{ url_for('login') }}" class="auth-form" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="password">Admin password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required autofocus>
+        <button class="button button-primary button-full" type="submit">Authenticate</button>
+      </form>
+      <div class="auth-footnote">LOCAL INSTANCE · CSRF PROTECTED</div>
+    </section>
+  </main>
+  {% else %}
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">T</span><span class="brand-name">TRAP<span>TRACE</span></span></a>
+      <div class="workspace-label">NAVIGATION</div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a class="nav-item {% if request.endpoint == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}">Overview</a>
+        <a class="nav-item {% if request.endpoint == 'tokens' %}active{% endif %}" href="{{ url_for('tokens') }}">Tokens</a>
+        <a class="nav-item {% if request.endpoint == 'events' %}active{% endif %}" href="{{ url_for('events') }}">Event timeline</a>
+        <a class="nav-item {% if request.endpoint in ['integrity', 'export_integrity_report', 'export_integrity_checkpoint'] %}active{% endif %}" href="{{ url_for('integrity') }}">Integrity</a>
+        <a class="nav-item {% if request.endpoint in ['settings', 'retry_telegram_notifications'] %}active{% endif %}" href="{{ url_for('settings') }}">Settings</a>
+      </nav>
+      <div class="sidebar-bottom"><span class="status-dot"></span> LOCAL INSTANCE</div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <h1 class="topbar-title">Control room</h1>
+        <div class="topbar-right"><span class="topbar-status"><i class="status-dot"></i> AUTHENTICATED</span>
+          <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button button-quiet" type="submit">Sign out</button></form>
+        </div>
+      </header>
+
+      <div class="page-heading-row"><h2>Workspace overview</h2><span class="status-text"><i class="status-dot"></i> ACTIVE</span></div>
+      <section class="status-grid compact-grid" aria-label="System status">
+        <article class="status-card"><div class="card-topline">ALL TOKENS</div><div class="status-value">{{ stats.total_tokens }}</div><p>Tracking tokens stored</p></article>
+        <article class="status-card"><div class="card-topline">ACTIVE TOKENS</div><div class="status-value">{{ stats.active_tokens }}</div><p>Accepting tracking requests</p></article>
+        <article class="status-card"><div class="card-topline">RECORDED VISITS</div><div class="status-value">{{ stats.total_events }}</div><p>Events stored in SQLite</p></article>
+      </section>
+
+      <section class="data-panel overview-panel">
+        <div class="panel-heading"><h3>Subsystem status</h3><span class="mono muted">FEATURE SET 01–05</span></div>
+        <div class="status-table">
+          <div><span>Token tracking</span><strong class="state-ok">OPERATIONAL</strong></div>
+          <div><span>NoiseLens classification</span><strong class="state-ok">OPERATIONAL</strong></div>
+          <div><span>TraceProof integrity chain</span><strong class="state-ok">OPERATIONAL</strong></div>
+          <div><span>Telegram notification</span><strong class="{% if telegram_settings.telegram_enabled and telegram_settings.telegram_configured %}state-ok{% else %}state-muted{% endif %}">{% if telegram_settings.telegram_enabled and telegram_settings.telegram_configured %}ENABLED{% else %}NOT ENABLED{% endif %}</strong></div>
+        </div>
+      </section>
+      <footer class="app-footer"><span>TRAPTRACE · LOCAL SECURITY TOOL</span><span>INSTANCE STATUS: READY</span></footer>
+    </main>
+  </div>
+  {% endif %}
+</body>
+</html>
